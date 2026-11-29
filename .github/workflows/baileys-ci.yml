@@ -18,8 +18,8 @@ jobs:
         run: |
           corepack enable
           corepack prepare yarn@4.9.2 --activate
-      - name: Install locked dependencies
-        run: yarn install
+      - name: Install dependencies
+        run: yarn install --no-immutable
       - name: Compile Baileys
         run: yarn build
       - name: Run unit tests

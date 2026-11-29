@@ -24,3 +24,11 @@ jobs:
         run: yarn build
       - name: Run unit tests
         run: yarn test --runInBand
+      - name: Pack and install the published package shape
+        run: |
+          mkdir -p "$RUNNER_TEMP/baileys-package" "$RUNNER_TEMP/baileys-consumer"
+          npm pack --pack-destination "$RUNNER_TEMP/baileys-package"
+          cd "$RUNNER_TEMP/baileys-consumer"
+          npm init -y
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/baileys-package/*.tgz
+          node --input-type=module -e "import assert from 'node:assert/strict'; import makeWASocket, * as api from '@whiskeysockets/baileys'; assert.equal(typeof makeWASocket, 'function'); assert.equal(typeof api.useMultiFileAuthState, 'function'); assert.equal(typeof api.makeCacheableSignalKeyStore, 'function'); assert.ok(Array.isArray(api.DEFAULT_CONNECTION_CONFIG.version)); console.log('Packed Baileys package smoke test passed.')"

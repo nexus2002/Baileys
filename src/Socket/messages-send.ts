@@ -82,6 +82,7 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 		maxMsgRetryCount
 	} = config
 	const sock = makeNewsletterSocket(config)
+	const menuTimingMessageIds = new Set<string>()
 	const {
 		ev,
 		authState,
@@ -641,6 +642,12 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 		const finalJid = jid
 
 		msgId = msgId || generateMessageIDV2(meId)
+		const isMenuTiming = menuTimingMessageIds.has(msgId)
+		const menuRelayStartedAt = isMenuTiming ? Date.now() : 0
+		let menuDeviceEnumerationMs: number | undefined
+		let menuSessionAssertionMs: number | undefined
+		let menuParticipantEncryptionMs: number | undefined
+		let menuSocketSendMs: number | undefined
 		useUserDevicesCache = useUserDevicesCache !== false
 		useCachedGroupMetadata = useCachedGroupMetadata !== false && !isStatus
 
@@ -861,7 +868,9 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 								: jidEncode(jidDecode(meId)?.user!, 's.whatsapp.net', undefined)
 
 						// Enumerate devices for sender and target with consistent addressing
+						const deviceEnumerationStartedAt = isMenuTiming ? Date.now() : 0
 						const sessionDevices = await getUSyncDevices([senderIdentity, jid], true, false)
+						if (isMenuTiming) menuDeviceEnumerationMs = Date.now() - deviceEnumerationStartedAt
 						devices.push(...sessionDevices)
 
 						logger.debug(
@@ -899,8 +908,11 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 					allRecipients.push(jid)
 				}
 
+				const sessionAssertionStartedAt = isMenuTiming ? Date.now() : 0
 				await assertSessions(allRecipients)
+				if (isMenuTiming) menuSessionAssertionMs = Date.now() - sessionAssertionStartedAt
 
+				const participantEncryptionStartedAt = isMenuTiming ? Date.now() : 0
 				const [
 					{ nodes: meNodes, shouldIncludeDeviceIdentity: s1 },
 					{ nodes: otherNodes, shouldIncludeDeviceIdentity: s2 }
@@ -909,6 +921,7 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 					createParticipantNodes(meRecipients, meMsg || message, extraAttrs),
 					createParticipantNodes(otherRecipients, message, extraAttrs, meMsg)
 				])
+				if (isMenuTiming) menuParticipantEncryptionMs = Date.now() - participantEncryptionStartedAt
 				participants.push(...meNodes)
 				participants.push(...otherNodes)
 
@@ -1094,7 +1107,23 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 
 			logger.debug({ msgId }, `sending message to ${participants.length} devices`)
 
+			const socketSendStartedAt = isMenuTiming ? Date.now() : 0
 			await sendNode(stanza)
+			if (isMenuTiming) {
+				menuSocketSendMs = Date.now() - socketSendStartedAt
+				logger.info(
+					{
+						messageId: msgId,
+						destinationType: isLid ? 'LID' : 'PN',
+						deviceEnumerationMs: menuDeviceEnumerationMs,
+						sessionAssertionMs: menuSessionAssertionMs,
+						participantEncryptionMs: menuParticipantEncryptionMs,
+						socketSendMs: menuSocketSendMs,
+						relayToSocketSendMs: Date.now() - menuRelayStartedAt
+					},
+					'[KRYPTON-MENU-TIMING] Baileys direct-send phases'
+				)
+			}
 
 			// Fire-and-forget: issue our token to the contact AFTER message send.
 			// WA Web skips protocol messages and PSA/bot contacts (TcTokenChatAction: isRegularUser)
@@ -1342,6 +1371,9 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 						: disappearingMessagesInChat
 				await groupToggleEphemeral(jid, value)
 			} else {
+				const menuText = typeof content === 'object' && content !== null && 'text' in content && typeof content.text === 'string' ? content.text : ''
+				const isKryptonMenu = menuText.includes('KRYPTON-X BOT')
+				const menuGenerationStartedAt = isKryptonMenu ? Date.now() : 0
 				const fullMsg = await generateWAMessage(jid, content, {
 					logger,
 					userJid,
@@ -1364,6 +1396,13 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 					messageId: generateMessageIDV2(sock.user?.id),
 					...options
 				})
+				if (isKryptonMenu) {
+					menuTimingMessageIds.add(fullMsg.key.id!)
+					logger.info(
+						{ messageId: fullMsg.key.id, generateMessageMs: Date.now() - menuGenerationStartedAt },
+						'[KRYPTON-MENU-TIMING] Baileys message generation'
+					)
+				}
 				const isEventMsg = 'event' in content && !!content.event
 				const isDeleteMsg = 'delete' in content && !!content.delete
 				const isEditMsg = 'edit' in content && !!content.edit
@@ -1399,13 +1438,24 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 					} as BinaryNode)
 				}
 
-				await relayMessage(jid, fullMsg.message!, {
-					messageId: fullMsg.key.id!,
-					useCachedGroupMetadata: options.useCachedGroupMetadata,
-					additionalAttributes,
-					statusJidList: options.statusJidList,
-					additionalNodes
-				})
+				const menuRelayWallStartedAt = isKryptonMenu ? Date.now() : 0
+				try {
+					await relayMessage(jid, fullMsg.message!, {
+						messageId: fullMsg.key.id!,
+						useCachedGroupMetadata: options.useCachedGroupMetadata,
+						additionalAttributes,
+						statusJidList: options.statusJidList,
+						additionalNodes
+					})
+					if (isKryptonMenu) {
+						logger.info(
+							{ messageId: fullMsg.key.id, relayWallMs: Date.now() - menuRelayWallStartedAt },
+							'[KRYPTON-MENU-TIMING] Baileys relay wall time'
+						)
+					}
+				} finally {
+					if (isKryptonMenu) menuTimingMessageIds.delete(fullMsg.key.id!)
+				}
 				if (config.emitOwnEvents) {
 					process.nextTick(async () => {
 						await messageMutex.mutex(() => upsertMessage(fullMsg, 'append'))

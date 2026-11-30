@@ -1371,7 +1371,10 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 						: disappearingMessagesInChat
 				await groupToggleEphemeral(jid, value)
 			} else {
-				const menuText = typeof content === 'object' && content !== null && 'text' in content && typeof content.text === 'string' ? content.text : ''
+				const menuText =
+					typeof content === 'object' && content !== null && 'text' in content && typeof content.text === 'string'
+						? content.text
+						: ''
 				const isKryptonMenu = menuText.includes('KRYPTON-X BOT')
 				const menuGenerationStartedAt = isKryptonMenu ? Date.now() : 0
 				const fullMsg = await generateWAMessage(jid, content, {

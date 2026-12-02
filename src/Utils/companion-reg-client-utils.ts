@@ -1,5 +1,5 @@
-import { getBinaryNodeChild, type BinaryNode } from '../WABinary'
 import type { WABrowserDescription } from '../Types'
+import { getBinaryNodeChild, type BinaryNode } from '../WABinary'
 
 export enum CompanionWebClientType {
 	UNKNOWN = 0,

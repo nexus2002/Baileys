@@ -1,4 +1,5 @@
 import type { WABrowserDescription } from '../Types'
+import { getBinaryNodeChild, type BinaryNode } from '../WABinary'
 
 export enum CompanionWebClientType {
 	UNKNOWN = 0,
@@ -45,4 +46,16 @@ export const buildPairingQRData = (
 		'https://wa.me/settings/linked_devices#' +
 		[ref, noiseKeyB64, identityKeyB64, advB64, getCompanionPlatformId(browser)].join(',')
 	)
+}
+
+
+/**
+ * Returns the pairing reference only when WhatsApp acknowledged companion
+ * registration. A locally generated pairing code is not valid until this node
+ * is present in the IQ result.
+ */
+export const getPairingRegistrationRef = (registration: BinaryNode | undefined): BinaryNode | undefined => {
+	if (!registration) return undefined
+	const companionReg = getBinaryNodeChild(registration, 'link_code_companion_reg')
+	return companionReg ? getBinaryNodeChild(companionReg, 'link_code_pairing_ref') : undefined
 }

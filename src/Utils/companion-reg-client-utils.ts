@@ -1,5 +1,5 @@
-import type { WABrowserDescription } from '../Types'
 import { getBinaryNodeChild, type BinaryNode } from '../WABinary'
+import type { WABrowserDescription } from '../Types'
 
 export enum CompanionWebClientType {
 	UNKNOWN = 0,
@@ -47,7 +47,6 @@ export const buildPairingQRData = (
 		[ref, noiseKeyB64, identityKeyB64, advB64, getCompanionPlatformId(browser)].join(',')
 	)
 }
-
 
 /** Extracts the server-issued pairing reference from a successful registration IQ. */
 export const getPairingRegistrationRef = (registration: BinaryNode | undefined): BinaryNode | undefined => {

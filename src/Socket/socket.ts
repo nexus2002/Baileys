@@ -78,6 +78,7 @@ export const makeSocket = (config: SocketConfig) => {
 		keepAliveIntervalMs,
 		browser,
 		companionPlatformDisplay,
+		companionPlatformId,
 		auth: authState,
 		printQRInTerminal,
 		defaultQueryTimeoutMs,
@@ -811,7 +812,7 @@ export const makeSocket = (config: SocketConfig) => {
 							{
 								tag: 'companion_platform_id',
 								attrs: {},
-								content: getCompanionPlatformId(browser)
+								content: companionPlatformId ?? getCompanionPlatformId(browser)
 							},
 							{
 								tag: 'companion_platform_display',

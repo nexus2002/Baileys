@@ -36,6 +36,7 @@ import {
 	generateRegistrationNode,
 	getCodeFromWSError,
 	getCompanionPlatformId,
+	getPairingRegistrationRef,
 	getErrorCodeFromStreamError,
 	getNextPreKeysNode,
 	makeEventBuffer,
@@ -830,8 +831,7 @@ export const makeSocket = (config: SocketConfig) => {
 
 			// query() surfaces IQ errors, but can return undefined on timeout.
 			// Never persist a half-registered device or display its pairing code.
-			const companionReg = registration && getBinaryNodeChild(registration, 'link_code_companion_reg')
-			const pairingRef = companionReg && getBinaryNodeChild(companionReg, 'link_code_pairing_ref')
+			const pairingRef = getPairingRegistrationRef(registration)
 			if (!pairingRef) {
 				throw new Boom('WhatsApp did not confirm the pairing-code request (missing link_code_pairing_ref).', {
 					statusCode: DisconnectReason.timedOut

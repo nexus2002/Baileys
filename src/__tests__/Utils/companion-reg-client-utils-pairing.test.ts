@@ -1,5 +1,4 @@
-import { getPairingRegistrationRef } from '../../Utils/pairing-ack'
-import { type BinaryNode } from '../../WABinary'
+import { getPairingRegistrationRef, type BinaryNode } from '../../WABinary'
 
 describe('getPairingRegistrationRef', () => {
 	it('returns the server-issued pairing reference from an accepted IQ result', () => {

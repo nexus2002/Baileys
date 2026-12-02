@@ -46,4 +46,3 @@ export const buildPairingQRData = (
 		[ref, noiseKeyB64, identityKeyB64, advB64, getCompanionPlatformId(browser)].join(',')
 	)
 }
-

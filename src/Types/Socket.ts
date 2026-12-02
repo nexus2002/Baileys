@@ -51,6 +51,10 @@ export type SocketConfig = {
 	version: WAVersion
 	/** override browser config */
 	browser: WABrowserDescription
+	/** Override the validated companion display string used only for phone-number pairing. */
+	companionPlatformDisplay?: string
+	/** Override the companion client type ID used only for phone-number pairing. */
+	companionPlatformId?: string
 	/** Initial pushName carried in the registration ClientPayload (used by mock servers for deterministic phone assignment). */
 	pushName?: string
 	/** agent used for fetch requests -- uploading/downloading media */

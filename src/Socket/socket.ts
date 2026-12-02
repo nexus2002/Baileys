@@ -36,6 +36,7 @@ import {
 	generateRegistrationNode,
 	getCodeFromWSError,
 	getCompanionPlatformId,
+	getPairingRegistrationRef,
 	getErrorCodeFromStreamError,
 	getNextPreKeysNode,
 	makeEventBuffer,
@@ -76,6 +77,8 @@ export const makeSocket = (config: SocketConfig) => {
 		logger,
 		keepAliveIntervalMs,
 		browser,
+		companionPlatformDisplay,
+		companionPlatformId,
 		auth: authState,
 		printQRInTerminal,
 		defaultQueryTimeoutMs,
@@ -761,74 +764,96 @@ export const makeSocket = (config: SocketConfig) => {
 		void end(new Boom(msg || 'Intentional Logout', { statusCode: DisconnectReason.loggedOut }))
 	}
 
-	const requestPairingCode = async (phoneNumber: string, customPairingCode?: string): Promise<string> => {
-		const pairingCode = customPairingCode ?? bytesToCrockford(randomBytes(5))
+	let pairingCodePending = false
 
-		if (customPairingCode && customPairingCode?.length !== 8) {
+	const requestPairingCode = async (phoneNumber: string, customPairingCode?: string): Promise<string> => {
+		if (pairingCodePending) {
+			throw new Boom('A pairing-code request is already pending. Finish linking or restart the socket before requesting another code.')
+		}
+
+		const pairingCode = customPairingCode ?? bytesToCrockford(randomBytes(5))
+		if (customPairingCode && customPairingCode.length !== 8) {
 			throw new Error('Custom pairing code must be exactly 8 chars')
 		}
 
-		authState.creds.pairingCode = pairingCode
+		const me = { id: jidEncode(phoneNumber, 's.whatsapp.net'), name: '~' }
+		pairingCodePending = true
 
-		authState.creds.me = {
-			id: jidEncode(phoneNumber, 's.whatsapp.net'),
-			name: '~'
+		try {
+			// Wait for WhatsApp's IQ response. sendNode() only writes the stanza and
+			// previously let rejected requests (400/429) return a plausible dead code.
+			const registration = await query({
+				tag: 'iq',
+				attrs: {
+					to: S_WHATSAPP_NET,
+					type: 'set',
+					id: generateMessageTag(),
+					xmlns: 'md'
+				},
+				content: [
+					{
+						tag: 'link_code_companion_reg',
+						attrs: {
+							jid: me.id,
+							stage: 'companion_hello',
+							should_show_push_notification: 'true'
+						},
+						content: [
+							{
+								tag: 'link_code_pairing_wrapped_companion_ephemeral_pub',
+								attrs: {},
+								content: await generatePairingKey(pairingCode)
+							},
+							{
+								tag: 'companion_server_auth_key_pub',
+								attrs: {},
+								content: authState.creds.noiseKey.public
+							},
+							{
+								tag: 'companion_platform_id',
+								attrs: {},
+								content: companionPlatformId ?? getCompanionPlatformId(browser)
+							},
+							{
+								tag: 'companion_platform_display',
+								attrs: {},
+								content: companionPlatformDisplay ?? `${browser[1]} (${browser[0]})`
+							},
+							{
+								tag: 'link_code_pairing_nonce',
+								attrs: {},
+								content: '0'
+							}
+						]
+					}
+				]
+			})
+
+			// query() surfaces IQ errors, but waitForMessage can return undefined
+			// on timeout. Never persist a half-registered device or show its code.
+			const pairingRef = getPairingRegistrationRef(registration)
+			if (!pairingRef) {
+				throw new Boom('WhatsApp did not confirm the pairing-code request (missing link_code_pairing_ref).', {
+					statusCode: DisconnectReason.timedOut
+				})
+			}
+
+			// Keep pairing state only after server acceptance. messages-recv needs
+			// these values later when the phone completes the delayed pairing step.
+			authState.creds.pairingCode = pairingCode
+			authState.creds.me = me
+			ev.emit('creds.update', authState.creds)
+			return pairingCode
+		} catch (error) {
+			pairingCodePending = false
+			throw error
 		}
-		ev.emit('creds.update', authState.creds)
-		await sendNode({
-			tag: 'iq',
-			attrs: {
-				to: S_WHATSAPP_NET,
-				type: 'set',
-				id: generateMessageTag(),
-				xmlns: 'md'
-			},
-			content: [
-				{
-					tag: 'link_code_companion_reg',
-					attrs: {
-						jid: authState.creds.me.id,
-						stage: 'companion_hello',
-
-						should_show_push_notification: 'true'
-					},
-					content: [
-						{
-							tag: 'link_code_pairing_wrapped_companion_ephemeral_pub',
-							attrs: {},
-							content: await generatePairingKey()
-						},
-						{
-							tag: 'companion_server_auth_key_pub',
-							attrs: {},
-							content: authState.creds.noiseKey.public
-						},
-						{
-							tag: 'companion_platform_id',
-							attrs: {},
-							content: getCompanionPlatformId(browser)
-						},
-						{
-							tag: 'companion_platform_display',
-							attrs: {},
-							content: `${browser[1]} (${browser[0]})`
-						},
-						{
-							tag: 'link_code_pairing_nonce',
-							attrs: {},
-							content: '0'
-						}
-					]
-				}
-			]
-		})
-		return authState.creds.pairingCode
 	}
 
-	async function generatePairingKey() {
+	async function generatePairingKey(pairingCode: string) {
 		const salt = randomBytes(32)
 		const randomIv = randomBytes(16)
-		const key = await derivePairingCodeKey(authState.creds.pairingCode!, salt)
+		const key = await derivePairingCodeKey(pairingCode, salt)
 		const ciphered = aesEncryptCTR(authState.creds.pairingEphemeralKeyPair.public, key, randomIv)
 		return Buffer.concat([salt, randomIv, ciphered])
 	}
@@ -912,6 +937,7 @@ export const makeSocket = (config: SocketConfig) => {
 	// device paired for the first time
 	// if device pairs successfully, the server asks to restart the connection
 	ws.on('CB:iq,,pair-success', async (stanza: BinaryNode) => {
+		pairingCodePending = false
 		logger.debug('pair success recv')
 		try {
 			updateServerTimeOffset(stanza)

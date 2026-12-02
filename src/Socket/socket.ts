@@ -36,8 +36,8 @@ import {
 	generateRegistrationNode,
 	getCodeFromWSError,
 	getCompanionPlatformId,
-	getPairingRegistrationRef,
 	getErrorCodeFromStreamError,
+	getPairingRegistrationRef,
 	getNextPreKeysNode,
 	makeEventBuffer,
 	makeNoiseHandler,
@@ -768,7 +768,9 @@ export const makeSocket = (config: SocketConfig) => {
 
 	const requestPairingCode = async (phoneNumber: string, customPairingCode?: string): Promise<string> => {
 		if (pairingCodePending) {
-			throw new Boom('A pairing-code request is already pending. Finish linking or restart the socket before requesting another code.')
+			throw new Boom(
+				'A pairing-code request is already pending. Finish linking or restart the socket before requesting another code.'
+			)
 		}
 
 		const pairingCode = customPairingCode ?? bytesToCrockford(randomBytes(5))

@@ -12,7 +12,7 @@ describe('getPairingRegistrationRef', () => {
 		expect(getPairingRegistrationRef(registration)).toBe(pairingRef)
 	})
 	it('rejects a result without a companion registration node', () => {
-		expect(getPairingRegistrationRef({ tag: 'iq', attrs: { type: 'result' })).toBeUndefined()
+		expect(getPairingRegistrationRef({ tag: 'iq', attrs: { type: 'result' } })).toBeUndefined()
 	})
 	it('rejects a registration without a pairing reference', () => {
 		const registration: BinaryNode = {

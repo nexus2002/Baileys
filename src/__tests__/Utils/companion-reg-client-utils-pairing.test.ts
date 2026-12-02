@@ -1,4 +1,4 @@
-import { getPairingRegistrationRef } from '../../Utils/companion-reg-client-utils'
+import { getPairingRegistrationRef } from '../../Utils/pairing-ack'
 import { type BinaryNode } from '../../WABinary'
 
 describe('getPairingRegistrationRef', () => {

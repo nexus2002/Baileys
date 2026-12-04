@@ -1624,8 +1624,19 @@ export const makeMessagesRecvSocket = (config: SocketConfig) => {
 					messageRetryManager.addRecentMessage(msg.key.remoteJid, msg.key.id, msg.message)
 				}
 
-				// message failed to decrypt
-				if (msg.messageStubType === proto.WebMessageInfo.StubType.CIPHERTEXT && msg.category !== 'peer') {
+				// Detect WhatsApp's server-side view-once fanout restriction before
+				// the ordinary CIPHERTEXT/no-stub branches, so both envelope shapes
+				// become observable to the application.
+				const unavailableNode = getBinaryNodeChild(node, 'unavailable')
+				const unavailableType = unavailableNode?.attrs?.type
+				if (unavailableType === 'view_once_unavailable_fanout') {
+					msg.key.isViewOnce = true
+					msg.messageStubType = proto.WebMessageInfo.StubType.CIPHERTEXT
+					msg.messageStubParameters = ['VIEW_ONCE_UNAVAILABLE']
+					logger.info({ msgId: msg.key.id }, 'view-once media unavailable on this linked-device class')
+					acked = true
+					await sendMessageAck(node)
+				} else if (msg.messageStubType === proto.WebMessageInfo.StubType.CIPHERTEXT && msg.category !== 'peer') {
 					if (msg?.messageStubParameters?.[0] === MISSING_KEYS_ERROR_TEXT) {
 						acked = true
 						return sendMessageAck(node, NACK_REASONS.ParsingError)
@@ -1634,30 +1645,17 @@ export const makeMessagesRecvSocket = (config: SocketConfig) => {
 					if (msg.messageStubParameters?.[0] === NO_MESSAGE_FOUND_ERROR_TEXT) {
 						// Message arrived without encryption (e.g. CTWA ads messages).
 						// Check if this is eligible for placeholder resend (matching WA Web filters).
-						const unavailableNode = getBinaryNodeChild(node, 'unavailable')
-						const unavailableType = unavailableNode?.attrs?.type
-
-						if (unavailableType === 'view_once_unavailable_fanout') {
-							// WhatsApp has explicitly withheld the view-once payload from this
-							// companion device. Surface a metadata-only event to the bot instead
-							// of silently dropping it or issuing a PDO request that cannot recover it.
-							msg.key.isViewOnce = true
-							msg.messageStubParameters = ['VIEW_ONCE_UNAVAILABLE']
-							logger.info({ msgId: msg.key.id }, 'view-once media unavailable on this linked-device class')
+						if (
+							unavailableType === 'bot_unavailable_fanout' ||
+							unavailableType === 'hosted_unavailable_fanout'
+						) {
+							logger.debug(
+								{ msgId: msg.key.id, unavailableType },
+								'skipping placeholder resend for excluded unavailable type'
+							)
 							acked = true
-							await sendMessageAck(node)
-						} else {
-							if (
-								unavailableType === 'bot_unavailable_fanout' ||
-								unavailableType === 'hosted_unavailable_fanout'
-							) {
-								logger.debug(
-									{ msgId: msg.key.id, unavailableType },
-									'skipping placeholder resend for excluded unavailable type'
-								)
-								acked = true
-								return sendMessageAck(node)
-							}
+							return sendMessageAck(node)
+						}
 							const messageAge = unixTimestampSeconds() - toNumber(msg.messageTimestamp)
 							if (messageAge > PLACEHOLDER_MAX_AGE_SECONDS) {
 								logger.debug({ msgId: msg.key.id, messageAge }, 'skipping placeholder resend for old message')
@@ -1702,7 +1700,6 @@ export const makeMessagesRecvSocket = (config: SocketConfig) => {
 							acked = true
 							await sendMessageAck(node)
 							// Don't return — fall through to upsertMessage so the stub is emitted
-						}
 					} else {
 						// Skip retry for expired status messages (>24h old)
 						if (isJidStatusBroadcast(msg.key.remoteJid!)) {

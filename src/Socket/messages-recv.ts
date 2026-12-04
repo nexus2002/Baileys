@@ -1,5 +1,4 @@
 import NodeCache from '@cacheable/node-cache'
-import { markViewOnceUnavailable } from '../Utils/view-once-unavailable'
 import { Boom } from '@hapi/boom'
 import { randomBytes } from 'crypto'
 import Long from 'long'
@@ -57,6 +56,7 @@ import {
 import { makeMutex } from '../Utils/make-mutex'
 import { makeOfflineNodeProcessor, type MessageType } from '../Utils/offline-node-processor'
 import { buildAckStanza } from '../Utils/stanza-ack'
+import { markViewOnceUnavailable } from '../Utils/view-once-unavailable'
 import {
 	buildMergedTcTokenIndexWrite,
 	isTcTokenExpired,

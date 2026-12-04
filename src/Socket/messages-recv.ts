@@ -65,6 +65,7 @@ import {
 	storeTcTokensFromIqResult,
 	TC_TOKEN_INDEX_KEY
 } from '../Utils/tc-token-utils'
+import { markViewOnceUnavailable } from '../Utils/view-once-unavailable'
 import {
 	areJidsSameUser,
 	type BinaryNode,
@@ -1624,8 +1625,17 @@ export const makeMessagesRecvSocket = (config: SocketConfig) => {
 					messageRetryManager.addRecentMessage(msg.key.remoteJid, msg.key.id, msg.message)
 				}
 
-				// message failed to decrypt
-				if (msg.messageStubType === proto.WebMessageInfo.StubType.CIPHERTEXT && msg.category !== 'peer') {
+				// Detect WhatsApp's server-side view-once fanout restriction before
+				// the ordinary CIPHERTEXT/no-stub branches, so both envelope shapes
+				// become observable to the application.
+				const unavailableNode = getBinaryNodeChild(node, 'unavailable')
+				const unavailableType = unavailableNode?.attrs?.type
+				if (unavailableType === 'view_once_unavailable_fanout') {
+					markViewOnceUnavailable(msg)
+					logger.info({ msgId: msg.key.id }, 'view-once media unavailable on this linked-device class')
+					acked = true
+					await sendMessageAck(node)
+				} else if (msg.messageStubType === proto.WebMessageInfo.StubType.CIPHERTEXT && msg.category !== 'peer') {
 					if (msg?.messageStubParameters?.[0] === MISSING_KEYS_ERROR_TEXT) {
 						acked = true
 						return sendMessageAck(node, NACK_REASONS.ParsingError)
@@ -1634,13 +1644,7 @@ export const makeMessagesRecvSocket = (config: SocketConfig) => {
 					if (msg.messageStubParameters?.[0] === NO_MESSAGE_FOUND_ERROR_TEXT) {
 						// Message arrived without encryption (e.g. CTWA ads messages).
 						// Check if this is eligible for placeholder resend (matching WA Web filters).
-						const unavailableNode = getBinaryNodeChild(node, 'unavailable')
-						const unavailableType = unavailableNode?.attrs?.type
-						if (
-							unavailableType === 'bot_unavailable_fanout' ||
-							unavailableType === 'hosted_unavailable_fanout' ||
-							unavailableType === 'view_once_unavailable_fanout'
-						) {
+						if (unavailableType === 'bot_unavailable_fanout' || unavailableType === 'hosted_unavailable_fanout') {
 							logger.debug(
 								{ msgId: msg.key.id, unavailableType },
 								'skipping placeholder resend for excluded unavailable type'

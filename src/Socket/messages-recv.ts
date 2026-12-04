@@ -1,4 +1,5 @@
 import NodeCache from '@cacheable/node-cache'
+import { markViewOnceUnavailable } from '../Utils/view-once-unavailable'
 import { Boom } from '@hapi/boom'
 import { randomBytes } from 'crypto'
 import Long from 'long'
@@ -1630,9 +1631,7 @@ export const makeMessagesRecvSocket = (config: SocketConfig) => {
 				const unavailableNode = getBinaryNodeChild(node, 'unavailable')
 				const unavailableType = unavailableNode?.attrs?.type
 				if (unavailableType === 'view_once_unavailable_fanout') {
-					msg.key.isViewOnce = true
-					msg.messageStubType = proto.WebMessageInfo.StubType.CIPHERTEXT
-					msg.messageStubParameters = ['VIEW_ONCE_UNAVAILABLE']
+					markViewOnceUnavailable(msg)
 					logger.info({ msgId: msg.key.id }, 'view-once media unavailable on this linked-device class')
 					acked = true
 					await sendMessageAck(node)

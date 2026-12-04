@@ -56,7 +56,6 @@ import {
 import { makeMutex } from '../Utils/make-mutex'
 import { makeOfflineNodeProcessor, type MessageType } from '../Utils/offline-node-processor'
 import { buildAckStanza } from '../Utils/stanza-ack'
-import { markViewOnceUnavailable } from '../Utils/view-once-unavailable'
 import {
 	buildMergedTcTokenIndexWrite,
 	isTcTokenExpired,
@@ -66,6 +65,7 @@ import {
 	storeTcTokensFromIqResult,
 	TC_TOKEN_INDEX_KEY
 } from '../Utils/tc-token-utils'
+import { markViewOnceUnavailable } from '../Utils/view-once-unavailable'
 import {
 	areJidsSameUser,
 	type BinaryNode,

@@ -1,0 +1,34 @@
+name: Baileys build and tests
+
+on:
+  push:
+    branches: [krypton-x-v7-rc14]
+  pull_request:
+    branches: [master]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Enable Corepack
+        run: |
+          corepack enable
+          corepack prepare yarn@4.9.2 --activate
+      - name: Install dependencies
+        run: yarn install --no-immutable
+      - name: Compile Baileys
+        run: yarn build
+      - name: Run unit tests
+        run: yarn test --runInBand
+      - name: Pack and install the published package shape
+        run: |
+          mkdir -p "$RUNNER_TEMP/baileys-package" "$RUNNER_TEMP/baileys-consumer"
+          npm pack --pack-destination "$RUNNER_TEMP/baileys-package"
+          cd "$RUNNER_TEMP/baileys-consumer"
+          npm init -y
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/baileys-package/*.tgz
+          node --input-type=module -e "import assert from 'node:assert/strict'; import makeWASocket, * as api from '@whiskeysockets/baileys'; assert.equal(typeof makeWASocket, 'function'); assert.equal(typeof api.useMultiFileAuthState, 'function'); assert.equal(typeof api.makeCacheableSignalKeyStore, 'function'); assert.ok(Array.isArray(api.DEFAULT_CONNECTION_CONFIG.version)); console.log('Packed Baileys package smoke test passed.')"

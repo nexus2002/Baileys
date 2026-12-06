@@ -88,6 +88,9 @@ export const makeSocket = (config: SocketConfig) => {
 		makeSignalRepository
 	} = config
 
+	const resolvedCompanionPlatformId =
+		companionPlatformId ?? (companionPlatform === 'smb_android' ? '1' : getCompanionPlatformId(browser))
+
 	const publicWAMBuffer = new BinaryInfo()
 
 	let serverTimeOffsetMs = 0
@@ -815,7 +818,7 @@ export const makeSocket = (config: SocketConfig) => {
 							{
 								tag: 'companion_platform_id',
 								attrs: {},
-								content: companionPlatformId ?? (companionPlatform === 'smb_android' ? '1' : getCompanionPlatformId(browser))
+								content: resolvedCompanionPlatformId
 							},
 							{
 								tag: 'companion_platform_display',

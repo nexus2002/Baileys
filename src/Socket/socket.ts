@@ -815,9 +815,7 @@ export const makeSocket = (config: SocketConfig) => {
 							{
 								tag: 'companion_platform_id',
 								attrs: {},
-								content:
-									companionPlatformId ??
-									(companionPlatform === 'smb_android' ? '1' : getCompanionPlatformId(browser))
+								content: companionPlatformId ?? (companionPlatform === 'smb_android' ? '1' : getCompanionPlatformId(browser))
 							},
 							{
 								tag: 'companion_platform_display',

@@ -51,6 +51,8 @@ export type SocketConfig = {
 	version: WAVersion
 	/** override browser config */
 	browser: WABrowserDescription
+	/** Explicit WhatsApp companion identity. `smb_android` is an opt-in Business companion path. */
+	companionPlatform?: 'web' | 'android' | 'smb_android'
 	/** Override the companion display string used only for phone-number pairing. */
 	companionPlatformDisplay?: string
 	/** Override the companion client type ID used only for phone-number pairing. */

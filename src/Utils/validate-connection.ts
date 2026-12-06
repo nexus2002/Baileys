@@ -14,15 +14,20 @@ import { encodeBigEndian } from './generics'
 import { createSignalIdentity } from './signal'
 
 const getUserAgent = (config: SocketConfig): proto.ClientPayload.IUserAgent => {
+	let platform = proto.ClientPayload.UserAgent.Platform.WEB
+	if (config.companionPlatform === 'smb_android') {
+		platform = proto.ClientPayload.UserAgent.Platform.SMB_ANDROID
+	} else if (config.companionPlatform === 'android' || config.browser[1].toLocaleLowerCase().includes('android')) {
+		platform = proto.ClientPayload.UserAgent.Platform.ANDROID
+	}
+
 	return {
 		appVersion: {
 			primary: config.version[0],
 			secondary: config.version[1],
 			tertiary: config.version[2]
 		},
-		platform: config.browser[1].toLocaleLowerCase().includes('android')
-			? proto.ClientPayload.UserAgent.Platform.ANDROID
-			: proto.ClientPayload.UserAgent.Platform.WEB,
+		platform,
 		releaseChannel: proto.ClientPayload.UserAgent.ReleaseChannel.RELEASE,
 		osVersion: '0.1',
 		device: 'Desktop',
@@ -53,14 +58,19 @@ const getWebInfo = (config: SocketConfig): proto.ClientPayload.IWebInfo => {
 	return { webSubPlatform }
 }
 
-const getClientPayload = (config: SocketConfig) => {
+export const getClientPayload = (config: SocketConfig) => {
 	const payload: proto.IClientPayload = {
 		connectType: proto.ClientPayload.ConnectType.WIFI_UNKNOWN,
 		connectReason: proto.ClientPayload.ConnectReason.USER_ACTIVATED,
 		userAgent: getUserAgent(config)
 	}
 
-	if (!config.browser[1].toLocaleLowerCase().includes('android')) {
+	// SMB_ANDROID requires webInfo to remain present; ordinary ANDROID retains
+	// Baileys' existing omission behavior. WEB remains the backward-compatible default.
+	if (
+		config.companionPlatform === 'smb_android' ||
+		(config.companionPlatform !== 'android' && !config.browser[1].toLocaleLowerCase().includes('android'))
+	) {
 		payload.webInfo = getWebInfo(config)
 	}
 

@@ -20,9 +20,11 @@ const getUserAgent = (config: SocketConfig): proto.ClientPayload.IUserAgent => {
 			secondary: config.version[1],
 			tertiary: config.version[2]
 		},
-		platform: config.browser[1].toLocaleLowerCase().includes('android')
-			? proto.ClientPayload.UserAgent.Platform.ANDROID
-			: proto.ClientPayload.UserAgent.Platform.WEB,
+		platform: config.companionPlatform === 'smb_android'
+			? proto.ClientPayload.UserAgent.Platform.SMB_ANDROID
+			: config.companionPlatform === 'android' || config.browser[1].toLocaleLowerCase().includes('android')
+				? proto.ClientPayload.UserAgent.Platform.ANDROID
+				: proto.ClientPayload.UserAgent.Platform.WEB,
 		releaseChannel: proto.ClientPayload.UserAgent.ReleaseChannel.RELEASE,
 		osVersion: '0.1',
 		device: 'Desktop',
@@ -60,7 +62,9 @@ const getClientPayload = (config: SocketConfig) => {
 		userAgent: getUserAgent(config)
 	}
 
-	if (!config.browser[1].toLocaleLowerCase().includes('android')) {
+	// SMB_ANDROID requires webInfo to remain present; ordinary ANDROID retains
+	// Baileys' existing omission behavior. WEB remains the backward-compatible default.
+	if (config.companionPlatform === 'smb_android' || !config.browser[1].toLocaleLowerCase().includes('android')) {
 		payload.webInfo = getWebInfo(config)
 	}
 

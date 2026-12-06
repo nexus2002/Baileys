@@ -64,7 +64,7 @@ const getClientPayload = (config: SocketConfig) => {
 
 	// SMB_ANDROID requires webInfo to remain present; ordinary ANDROID retains
 	// Baileys' existing omission behavior. WEB remains the backward-compatible default.
-	if (config.companionPlatform === 'smb_android' || !config.browser[1].toLocaleLowerCase().includes('android')) {
+	if (config.companionPlatform === 'smb_android' || (config.companionPlatform !== 'android' && !config.browser[1].toLocaleLowerCase().includes('android'))) {
 		payload.webInfo = getWebInfo(config)
 	}
 

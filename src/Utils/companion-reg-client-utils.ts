@@ -39,10 +39,11 @@ export const buildPairingQRData = (
 	noiseKeyB64: string,
 	identityKeyB64: string,
 	advB64: string,
-	browser: WABrowserDescription
+	browser: WABrowserDescription,
+	companionPlatformId?: string
 ): string => {
 	return (
 		'https://wa.me/settings/linked_devices#' +
-		[ref, noiseKeyB64, identityKeyB64, advB64, getCompanionPlatformId(browser)].join(',')
+		[ref, noiseKeyB64, identityKeyB64, advB64, companionPlatformId ?? getCompanionPlatformId(browser)].join(',')
 	)
 }

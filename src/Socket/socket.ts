@@ -61,6 +61,9 @@ import {
 import { BinaryInfo } from '../WAM/BinaryInfo.js'
 import { USyncQuery, USyncUser } from '../WAUSync/'
 import { WebSocketClient } from './Client'
+
+const OFFLINE_BATCH_SIZE = 100
+const OFFLINE_BATCH_DEBOUNCE_MS = 2500
 import { executeWMexQuery } from './mex.js'
 
 /**
@@ -167,6 +170,48 @@ export const makeSocket = (config: SocketConfig) => {
 		const buff = encodeBinaryNode(frame)
 		return sendRawMessage(buff)
 	}
+	const requestOfflineBatch = async () => {
+		offlineStanzasSinceRequest = 0
+		try {
+			await sendNode({
+				tag: 'ib',
+				attrs: {},
+				content: [{ tag: 'offline_batch', attrs: { count: OFFLINE_BATCH_SIZE.toString() } }]
+			})
+		} catch (error) {
+			logger.warn({ error }, 'failed to request offline batch')
+			if (offlineCatchUpActive && !closed && ws.isOpen) {
+				clearTimeout(offlineBatchTimer)
+				offlineBatchTimer = setTimeout(() => {
+					offlineBatchTimer = undefined
+					if (offlineCatchUpActive && !closed) void requestOfflineBatch()
+				}, OFFLINE_BATCH_DEBOUNCE_MS)
+			}
+		}
+	}
+
+	const stopOfflineCatchUp = () => {
+		offlineCatchUpActive = false
+		offlineStanzasSinceRequest = 0
+		clearTimeout(offlineBatchTimer)
+		offlineBatchTimer = undefined
+	}
+
+	// WhatsApp sends offline catch-up in batches. It holds the remaining backlog
+	// (and live stanzas) until the next offline_batch request, so request again
+	// after each batch becomes quiet instead of stopping after the first 100.
+	const noteOfflineStanza = (frame: BinaryNode) => {
+		if (!offlineCatchUpActive || frame.attrs?.offline === undefined) return
+		offlineStanzasSinceRequest += 1
+		clearTimeout(offlineBatchTimer)
+		offlineBatchTimer = setTimeout(() => {
+			offlineBatchTimer = undefined
+			if (closed || !offlineCatchUpActive || !offlineStanzasSinceRequest) return
+			logger.debug({ received: offlineStanzasSinceRequest }, 'requesting next offline batch')
+			void requestOfflineBatch()
+		}, OFFLINE_BATCH_DEBOUNCE_MS)
+	}
+
 
 	/**
 	 * Wait for a message with a certain tag to be received
@@ -391,6 +436,9 @@ export const makeSocket = (config: SocketConfig) => {
 
 	let lastDateRecv: Date
 	let epoch = 1
+	let offlineCatchUpActive = false
+	let offlineStanzasSinceRequest = 0
+	let offlineBatchTimer: NodeJS.Timeout | undefined
 	let keepAliveReq: NodeJS.Timeout
 	let qrTimer: NodeJS.Timeout
 	let closed = false
@@ -593,6 +641,8 @@ export const makeSocket = (config: SocketConfig) => {
 			// reset ping timeout
 			lastDateRecv = new Date()
 
+			if (!(frame instanceof Uint8Array)) noteOfflineStanza(frame)
+
 			let anyTriggered = false
 
 			anyTriggered = ws.emit('frame', frame)
@@ -634,6 +684,7 @@ export const makeSocket = (config: SocketConfig) => {
 		}
 
 		closed = true
+		stopOfflineCatchUp()
 		logger.info({ trace: error?.stack }, error ? 'connection errored' : 'connection closed')
 
 		clearInterval(keepAliveReq)
@@ -1031,12 +1082,10 @@ export const makeSocket = (config: SocketConfig) => {
 	})
 
 	ws.on('CB:ib,,offline_preview', async (node: BinaryNode) => {
-		logger.info('offline preview received', JSON.stringify(node))
-		await sendNode({
-			tag: 'ib',
-			attrs: {},
-			content: [{ tag: 'offline_batch', attrs: { count: '100' } }]
-		})
+		logger.info({ attrs: getBinaryNodeChild(node, 'offline_preview')?.attrs }, 'offline preview received')
+		stopOfflineCatchUp()
+		offlineCatchUpActive = true
+		await requestOfflineBatch()
 	})
 
 	ws.on('CB:ib,,edge_routing', (node: BinaryNode) => {
@@ -1062,6 +1111,7 @@ export const makeSocket = (config: SocketConfig) => {
 
 	// called when all offline notifs are handled
 	ws.on('CB:ib,,offline', (node: BinaryNode) => {
+		stopOfflineCatchUp()
 		const child = getBinaryNodeChild(node, 'offline')
 		const offlineNotifs = +(child?.attrs.count || 0)
 

@@ -54,6 +54,7 @@ import {
 	xmppSignedPreKey
 } from '../Utils'
 import { makeMutex } from '../Utils/make-mutex'
+import { isOfflineStanza } from '../Utils/offline-utils'
 import { makeOfflineNodeProcessor, type MessageType } from '../Utils/offline-node-processor'
 import { buildAckStanza } from '../Utils/stanza-ack'
 import {
@@ -1776,7 +1777,7 @@ export const makeMessagesRecvSocket = (config: SocketConfig) => {
 
 				cleanMessage(msg, authState.creds.me!.id, authState.creds.me!.lid!)
 
-				await upsertMessage(msg, node.attrs.offline ? 'append' : 'notify')
+				await upsertMessage(msg, isOfflineStanza(node.attrs.offline) ? 'append' : 'notify')
 			})
 		} catch (error) {
 			logger.error({ error, node: binaryNodeToString(node) }, 'error in handling message')
@@ -1808,7 +1809,7 @@ export const makeMessagesRecvSocket = (config: SocketConfig) => {
 				callerPn: infoChild.attrs['caller_pn'],
 				id: callId,
 				date: new Date(+attrs.t! * 1000),
-				offline: !!attrs.offline,
+				offline: isOfflineStanza(attrs.offline),
 				status
 			}
 
@@ -1990,7 +1991,7 @@ export const makeMessagesRecvSocket = (config: SocketConfig) => {
 			return
 		}
 
-		const isOffline = !!node.attrs.offline
+		const isOffline = isOfflineStanza(node.attrs.offline)
 
 		if (isOffline) {
 			offlineNodeProcessor.enqueue(type, node)
